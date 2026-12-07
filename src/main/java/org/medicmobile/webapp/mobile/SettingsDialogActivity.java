@@ -39,7 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-public class SettingsDialogActivity extends FragmentActivity {
+public class SettingsDialogActivity extends FragmentActivity implements ConfirmServerSelectionDialog.Listener {
 	private static final int STATE_LIST = 1;
 	private static final int STATE_FORM = 2;
 	private SettingsStore settings;
@@ -145,6 +145,11 @@ public class SettingsDialogActivity extends FragmentActivity {
 		super.onBackPressed();
 	}
 
+	@Override
+	public void onServerSelectionConfirmed(String serverUrl) {
+		saveSettings(new WebappSettings(serverUrl));
+	}
+
 //> PRIVATE HELPERS
 	private void backToWebview() {
 		startActivity(new Intent(this, EmbeddedBrowserActivity.class));
@@ -206,10 +211,9 @@ public class SettingsDialogActivity extends FragmentActivity {
 			if (server.url == null) {
 				displayCustomServerForm();
 			} else {
-				new ConfirmServerSelectionDialog(
-					server.name,
-					() -> saveSettings(new WebappSettings(server.url))
-				).show(getSupportFragmentManager());
+				ConfirmServerSelectionDialog
+					.newInstance(server.name, server.url)
+					.show(getSupportFragmentManager());
 			}
 		}
 	}

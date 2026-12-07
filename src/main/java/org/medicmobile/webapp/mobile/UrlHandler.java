@@ -4,9 +4,11 @@ import static org.medicmobile.webapp.mobile.ConnectionUtils.connectionErrorToStr
 import static org.medicmobile.webapp.mobile.ConnectionUtils.isConnectionError;
 import static org.medicmobile.webapp.mobile.MedicLog.log;
 import static org.medicmobile.webapp.mobile.MedicLog.trace;
+import static org.medicmobile.webapp.mobile.MedicLog.warn;
 import static org.medicmobile.webapp.mobile.Utils.isUrlRelated;
 import static org.medicmobile.webapp.mobile.Utils.restartApp;
 
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.Uri;
@@ -19,6 +21,8 @@ import android.webkit.WebViewClient;
 import androidx.annotation.RequiresApi;
 import androidx.browser.customtabs.CustomTabsIntent;
 
+import org.medicmobile.webapp.mobile.cf_sdk.CfSdkHelper;
+
 public class UrlHandler extends WebViewClient {
 	EmbeddedBrowserActivity parentActivity;
 	SettingsStore settings;
@@ -27,7 +31,10 @@ public class UrlHandler extends WebViewClient {
 	public UrlHandler(EmbeddedBrowserActivity parentActivity, SettingsStore settings) {
 		this.parentActivity = parentActivity;
 		this.settings = settings;
-		this.oidcRedirectUriQueryParam = "redirect_uri=" + Uri.encode(this.settings.getAppUrl() + "/medic/login/oidc");
+		String appUrl = this.settings.getAppUrl();
+		this.oidcRedirectUriQueryParam = appUrl == null
+			? null
+			: "redirect_uri=" + Uri.encode(appUrl + "/medic/login/oidc");
 	}
 
 	@Override
@@ -38,27 +45,36 @@ public class UrlHandler extends WebViewClient {
 			return false;
 		}
 		if (isOidcProviderUrl(uri)) {
-			launchCustomTab(uri);
-			return true;
+			return launchCustomTab(uri);
 		}
 
 		// Let Android decide what to do with unrelated URLs
 		// unrelated URLs include `tel:` and `sms:` uri schemes
 		Intent i = new Intent(Intent.ACTION_VIEW, uri);
-		view.getContext().startActivity(i);
+		try {
+			view.getContext().startActivity(i);
+		} catch (ActivityNotFoundException ex) {
+			warn(ex, "UrlHandler :: No activity found to handle URL: %s", uri);
+		}
 		return true;
 	}
 
-	private void launchCustomTab(Uri uri) {
-		CustomTabsIntent customTabsIntent = new CustomTabsIntent.Builder().build();
-		customTabsIntent.launchUrl(this.parentActivity, uri);
+	private boolean launchCustomTab(Uri uri) {
+		try {
+			CustomTabsIntent customTabsIntent = new CustomTabsIntent.Builder().build();
+			customTabsIntent.launchUrl(this.parentActivity, uri);
+			return true;
+		} catch (ActivityNotFoundException ex) {
+			warn(ex, "UrlHandler :: No browser found for Custom Tab, falling back to WebView for URL: %s", uri);
+			return false;
+		}
 	}
 
 	/**
 	 * Support OIDC login flow by allowing any URL that contains the current app_url as the redirect_uri.
 	 */
 	private boolean isOidcProviderUrl(Uri uriToTest) {
-		if (uriToTest == null) {
+		if (uriToTest == null || oidcRedirectUriQueryParam == null) {
 			return false;
 		}
 		return uriToTest
@@ -149,6 +165,7 @@ public class UrlHandler extends WebViewClient {
 	@Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
 		boolean isMigrationRunning = this.parentActivity.isMigrationRunning();
 		trace(this, "onPageStarted() :: url: %s, isMigrationRunning: %s", url, isMigrationRunning);
+		CfSdkHelper.startWebInstrumentationPage(view, this.settings.getAppUrl(), url);
 
 		if (isMigrationRunning && url.contains("/login")) {
 			this.parentActivity.setMigrationRunning(false);
@@ -165,6 +182,7 @@ public class UrlHandler extends WebViewClient {
 
 	@Override public void onPageFinished(WebView view, String url) {
 		trace(this, "onPageFinished() :: url: %s", url);
+		CfSdkHelper.injectWebInstrumentation(view, this.settings.getAppUrl(), url);
 		// Broadcast the event so if the connection error
 		// activity is listening it will close
 		Intent intent = new Intent("onPageFinished");

@@ -27,11 +27,12 @@ public abstract class SettingsStore {
 	}
 
 	public boolean isRootUrl(String url) {
-		if (url == null) {
+		String appUrl = getAppUrl();
+		if (url == null || appUrl == null) {
 			return false;
 		}
 
-		return getAppUrl().equals(AppUrlVerifier.clean(url));
+		return appUrl.equals(AppUrlVerifier.clean(url));
 	}
 
 	public boolean allowCustomHosts() { return false; }

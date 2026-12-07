@@ -70,6 +70,13 @@ public class SettingsStoreTest {
 	}
 
 	@Test
+	public void isRootUrl_withNullAppUrl_returnsFalse() {
+		when(settingsStore.getAppUrl()).thenReturn(null);
+
+		assertFalse(settingsStore.isRootUrl(APP_URL));
+	}
+
+	@Test
 	public void get_withPrefSet_returnsValue() {
 		when(sharedPreferences.getString("a_setting", null)).thenReturn("a_value");
 

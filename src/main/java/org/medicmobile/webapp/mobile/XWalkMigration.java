@@ -60,6 +60,10 @@ public class XWalkMigration {
 	}
 
 	private boolean lookForXwalk(File filesPath) {
+		if (filesPath == null) {
+			trace(this, "Crosswalk directory not found: filesPath is null");
+			return false;
+		}
 		File root = getStorageRootFromFiles(filesPath);
 		boolean found = testFileExists(root, xWalkPath);
 		if (found) {

@@ -38,6 +38,8 @@ import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 
+import org.medicmobile.webapp.mobile.cf_sdk.CfSdkHelper;
+
 import java.util.Arrays;
 import java.util.Optional;
 
@@ -51,6 +53,7 @@ public class EmbeddedBrowserActivity extends Activity {
 	private FilePickerHandler filePickerHandler;
 	private SmsSender smsSender;
 	private ChtExternalAppHandler chtExternalAppHandler;
+	private BroadcastReceiver retryConnectionReceiver;
 	private boolean isMigrationRunning = false;
 
 	private static final ValueCallback<String> IGNORE_RESULT = new ValueCallback<String>() {
@@ -173,6 +176,27 @@ public class EmbeddedBrowserActivity extends Activity {
 		}
 
 		super.onStart();
+	}
+
+	@Override
+	protected void onResume() {
+		super.onResume();
+		CfSdkHelper.logAppOpen();
+	}
+
+	@Override
+	protected void onPause() {
+		CfSdkHelper.logAppClose();
+		super.onPause();
+	}
+
+	@Override
+	protected void onDestroy() {
+		unregisterRetryConnectionBroadcastReceiver();
+		if (smsSender != null) {
+			smsSender.unregister();
+		}
+		super.onDestroy();
 	}
 
 	@Override
@@ -407,6 +431,7 @@ public class EmbeddedBrowserActivity extends Activity {
 		maj.setConnectivityManager((ConnectivityManager) this.getSystemService(Context.CONNECTIVITY_SERVICE));
 
 		container.addJavascriptInterface(maj, "medicmobile_android");
+		CfSdkHelper.initWebViewInstrumentation(container);
 	}
 
 	private void enableStorage(WebView container) {
@@ -426,10 +451,10 @@ public class EmbeddedBrowserActivity extends Activity {
 	}
 
 	private void registerRetryConnectionBroadcastReceiver() {
-		BroadcastReceiver broadcastReceiver = new BroadcastReceiver() {
+		retryConnectionReceiver = new BroadcastReceiver() {
 			@Override public void onReceive(Context context, Intent intent) {
-				String action = intent.getAction();
-				if (action.equals("retryConnection")) {
+				String action = intent == null ? null : intent.getAction();
+				if ("retryConnection".equals(action)) {
 					// user fixed the connection and asked the app
 					// to retry the load from the connection error activity
 					evaluateJavascript("window.location.reload()", false);
@@ -438,10 +463,21 @@ public class EmbeddedBrowserActivity extends Activity {
 		};
 		ContextCompat.registerReceiver(
 			getApplicationContext(),
-			broadcastReceiver,
+			retryConnectionReceiver,
 			new IntentFilter("retryConnection"),
 			ContextCompat.RECEIVER_NOT_EXPORTED
 		);
+	}
+
+	private void unregisterRetryConnectionBroadcastReceiver() {
+		if (retryConnectionReceiver != null) {
+			try {
+				getApplicationContext().unregisterReceiver(retryConnectionReceiver);
+			} catch (IllegalArgumentException ex) {
+				warn(ex, "EmbeddedBrowserActivity :: retryConnection receiver already unregistered");
+			}
+			retryConnectionReceiver = null;
+		}
 	}
 
 //> ENUMS

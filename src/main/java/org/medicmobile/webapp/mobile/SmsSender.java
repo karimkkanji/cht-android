@@ -43,37 +43,54 @@ class SmsSender {
 	private static final String DELIVERY_REPORT = "medic.android.sms.DELIVERY_REPORT";
 
 	private final EmbeddedBrowserActivity parent;
+	private BroadcastReceiver smsReportReceiver;
 	private Sms sms;
 
 	protected SmsSender(EmbeddedBrowserActivity parent) {
 		this.parent = parent;
+		this.smsReportReceiver = new BroadcastReceiver() {
+			@Override public void onReceive(Context ctx, Intent intent) {
+				String action = intent == null ? null : intent.getAction();
+				log(this, "onReceive() :: %s", action);
+				if (action == null) {
+					return;
+				}
+
+				try {
+					switch(action) {
+						case SENDING_REPORT:
+							new SendingReportHandler().handle(intent, getResultCode());
+							break;
+						case DELIVERY_REPORT:
+							new DeliveryReportHandler().handle(intent);
+							break;
+						default:
+							throw new IllegalStateException("Unexpected intent: " + intent);
+					}
+				} catch(Exception ex) {
+					warn(ex, "BroadcastReceiver threw exception '%s' when processing intent: %s",
+						ex.getClass(), ex.getMessage());
+				}
+			}
+		};
 
 		ContextCompat.registerReceiver(
 			parent.getApplicationContext(),
-			new BroadcastReceiver() {
-				@Override public void onReceive(Context ctx, Intent intent) {
-					log(this, "onReceive() :: %s", intent.getAction());
-
-					try {
-						switch(intent.getAction()) {
-							case SENDING_REPORT:
-								new SendingReportHandler().handle(intent, getResultCode());
-								break;
-							case DELIVERY_REPORT:
-								new DeliveryReportHandler().handle(intent);
-								break;
-							default:
-								throw new IllegalStateException("Unexpected intent: " + intent);
-						}
-					} catch(Exception ex) {
-						warn(ex, "BroadcastReceiver threw exception '%s' when processing intent: %s",
-							ex.getClass(), ex.getMessage());
-					}
-				}
-			},
+			smsReportReceiver,
 			createIntentFilter(),
 			ContextCompat.RECEIVER_EXPORTED
 		);
+	}
+
+	void unregister() {
+		if (smsReportReceiver != null) {
+			try {
+				parent.getApplicationContext().unregisterReceiver(smsReportReceiver);
+			} catch (IllegalArgumentException ex) {
+				warn(ex, "SmsSender :: BroadcastReceiver was already unregistered");
+			}
+			smsReportReceiver = null;
+		}
 	}
 
 	public static SmsSender createInstance(EmbeddedBrowserActivity parent) {

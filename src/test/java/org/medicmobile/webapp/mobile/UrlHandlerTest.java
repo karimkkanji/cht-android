@@ -5,12 +5,14 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.net.Uri;
 import android.webkit.WebResourceRequest;
@@ -108,6 +110,36 @@ public class UrlHandlerTest {
 		verify(settingsStore, times(2)).getAppUrl();
 		verify(webResourceRequest).getUrl();
 		verify(webView).getContext();
+		verify(context).startActivity(any());
+	}
+
+	@Test
+	public void shouldOverrideUrlLoading_withOidcUrlAndNoBrowser_fallsBackToWebView() {
+		CustomTabsIntent intent = mock(CustomTabsIntent.class);
+		Uri expectedUri = Uri.parse("https://sso.example.org/auth?redirect_uri=" + Uri.encode(APP_URL + "/medic/login/oidc"));
+		try (MockedConstruction<CustomTabsIntent.Builder> mocked = mockConstruction(
+			CustomTabsIntent.Builder.class,
+			(mock, context) -> when(mock.build()).thenReturn(intent)
+		)) {
+			doThrow(new ActivityNotFoundException("No browser")).when(intent).launchUrl(any(), any());
+			when(webResourceRequest.getUrl()).thenReturn(expectedUri);
+
+			boolean result = handler.shouldOverrideUrlLoading(webView, webResourceRequest);
+
+			assertFalse(result);
+			assertEquals(1, mocked.constructed().size());
+			verify(intent, times(1)).launchUrl(parentActivity, expectedUri);
+		}
+	}
+
+	@Test
+	public void shouldOverrideUrlLoading_withExternalUrlAndNoActivity_doesNotCrash() {
+		doThrow(new ActivityNotFoundException("No handler")).when(context).startActivity(any());
+		when(webResourceRequest.getUrl()).thenReturn(Uri.parse("tel:12345"));
+
+		boolean result = handler.shouldOverrideUrlLoading(webView, webResourceRequest);
+
+		assertTrue(result);
 		verify(context).startActivity(any());
 	}
 }

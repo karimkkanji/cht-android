@@ -3,6 +3,7 @@ package org.medicmobile.webapp.mobile;
 import static android.view.View.GONE;
 import static android.view.View.VISIBLE;
 import static org.medicmobile.webapp.mobile.MedicLog.trace;
+import static org.medicmobile.webapp.mobile.MedicLog.warn;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -26,6 +27,7 @@ import androidx.core.content.ContextCompat;
 public class ConnectionErrorActivity extends ClosableAppActivity {
 
 	String connErrorInfo;	// Error code and description
+	private BroadcastReceiver pageFinishedReceiver;
 
 	@Override public void onCreate(Bundle savedInstanceState) {
 		super.onCreate(savedInstanceState);
@@ -33,23 +35,39 @@ public class ConnectionErrorActivity extends ClosableAppActivity {
 		setContentView(R.layout.connection_error);
 
 		// If a page load finished and the activity is still spinning -> close
-		BroadcastReceiver broadcastReceiver = new BroadcastReceiver() {
+		pageFinishedReceiver = new BroadcastReceiver() {
 			@Override public void onReceive(Context context, Intent intent) {
-				if ("onPageFinished".equals(intent.getAction()) && isSpinning()) {
-					context.unregisterReceiver(this);
+				if (intent != null && "onPageFinished".equals(intent.getAction()) && isSpinning()) {
+					unregisterPageFinishedReceiver();
 					finish();
 				}
 			}
 		};
 		ContextCompat.registerReceiver(
 			getApplicationContext(),
-			broadcastReceiver,
+			pageFinishedReceiver,
 			new IntentFilter("onPageFinished"),
 			ContextCompat.RECEIVER_NOT_EXPORTED
 		);
 
 		Intent i = getIntent();
 		connErrorInfo = i.getStringExtra("connErrorInfo");
+	}
+
+	@Override protected void onDestroy() {
+		unregisterPageFinishedReceiver();
+		super.onDestroy();
+	}
+
+	private void unregisterPageFinishedReceiver() {
+		if (pageFinishedReceiver != null) {
+			try {
+				getApplicationContext().unregisterReceiver(pageFinishedReceiver);
+			} catch (IllegalArgumentException ex) {
+				warn(ex, "ConnectionErrorActivity :: onPageFinished receiver already unregistered");
+			}
+			pageFinishedReceiver = null;
+		}
 	}
 
 	@Override protected void onNewIntent(Intent intent) {

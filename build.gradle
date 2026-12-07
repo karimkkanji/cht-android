@@ -99,12 +99,7 @@ def getVersionCode = {
 def getVersionName = {
   System.env.RELEASE_VERSION ?: 'SNAPSHOT'
 }
-java {
-  // Pins the JDK used to compile
-  toolchain {
-    languageVersion = JavaLanguageVersion.of(21)
-  }
-}
+
 android {
   compileSdk 36
   packagingOptions {
@@ -130,6 +125,14 @@ android {
     buildConfigField "String", "TEST_PASSWORD", "\"${System.env.ANDROID_TEST_PASSWORD}\""
 
     buildConfigField "boolean", "IS_TRAINING_APP", 'false'
+
+    buildConfigField "String", "KENKAI_APP_KEY", "\"${System.env.KENKAI_APP_KEY ?: ''}\""
+    buildConfigField "String", "KENKAI_API_BASE_URL", "\"${System.env.KENKAI_API_BASE_URL ?: 'https://ai.echis.go.ke/api/v1/'}\""
+    buildConfigField "String", "WEB_INSTRUMENTATION_REMOTE_URL", "\"${System.env.WEB_INSTRUMENTATION_REMOTE_URL ?: 'https://echis.health.go.ke/cdn/cht-web-instrumentation.js'}\""
+
+    manifestPlaceholders = [
+        KENKAI_APP_KEY: System.env.KENKAI_APP_KEY ?: ''
+    ]
 
     if (System.env.ANDROID_TEST_URL) {
       buildConfigField "String", "SERVER_URL", "\"${System.env.ANDROID_TEST_URL}\""
@@ -172,7 +175,7 @@ android {
     }
     release {
       minifyEnabled true
-      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
       shrinkResources true
       signingConfig signingConfigs.release
     }
@@ -203,6 +206,10 @@ android {
   testOptions {
     unitTests {
       includeAndroidResources = true
+      all {
+        systemProperty 'robolectric.sdk', '34'
+        systemProperty 'robolectric.defaultSdk', '34'
+      }
     }
   }
 
@@ -415,6 +422,11 @@ android {
       applicationId = 'org.medicmobile.webapp.mobile.moh_kenya_echis'
     }
 
+    chis_kenya {
+      dimension = 'brand'
+      applicationId = 'org.medicmobile.webapp.mobile.chis_kenya'
+    }
+
     moh_mali_chw_training_three {
       dimension = 'brand'
       applicationId = 'org.medicmobile.webapp.mobile.moh_mali_chw_training_three'
@@ -493,11 +505,13 @@ dependencies {
   implementation 'androidx.browser:browser:1.8.0'
   implementation 'androidx.appcompat:appcompat:1.7.1'
   implementation 'androidx.work:work-runtime:2.10.5'
+  implementation 'androidx.lifecycle:lifecycle-process:2.6.2'
   implementation 'androidx.core:core:1.16.0'
   implementation 'androidx.activity:activity:1.10.1'
   implementation 'androidx.fragment:fragment:1.8.8'
   implementation "androidx.datastore:datastore-preferences:1.1.7"
   implementation "androidx.datastore:datastore-preferences-rxjava3:1.1.7"
+  implementation 'io.kenkai.android.sdk:core:1.0.17'
   compileOnly 'com.github.spotbugs:spotbugs-annotations:4.9.3'
   coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
   testImplementation 'junit:junit:4.13.2'
