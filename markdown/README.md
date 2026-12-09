@@ -62,7 +62,7 @@ Open the root `build.gradle`. Inside the existing `dependencies { ... }` block,
 add:
 
 ~~~gradle
-implementation 'io.kenkai.android.sdk:core:1.0.8'
+implementation 'io.kenkai.android.sdk:core:1.0.17'
 implementation 'androidx.lifecycle:lifecycle-process:2.6.2'
 ~~~
 
